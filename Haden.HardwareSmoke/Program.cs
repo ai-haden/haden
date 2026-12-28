@@ -211,24 +211,23 @@ namespace Haden.HardwareSmoke
             int peakTolerance = ReadIntEnv("HADEN_PEAK_TOLERANCE", 2);
             int smoothWindow = Math.Clamp(ReadIntEnv("HADEN_LIGHT_SMOOTH_WINDOW", 3), 1, 10);
             string databasePath = ReadStringEnv("HADEN_RL_DB_PATH", "output/haden-rl.db");
-            var smoother = new LightSignalSmoother(smoothWindow);
             using var store = new SqliteExperimentStore(databasePath);
             ScorecardSummary summary = store.GetScorecardSummary();
-
-            var decisionPolicy = new LightTripletDecisionPolicy(
-                basePower: wheelBasePower,
-                maxPower: wheelMaxPower,
-                turnGain: wheelTurnGain,
-                turnFloor: wheelTurnFloor,
-                deadband: decisionDeadband);
-            var boredomPolicy = new BoredomDirectionPolicy(
-                flatDeltaThreshold: boredomDeltaThreshold,
-                flatLimit: boredomFlatLimit,
-                uncertainLimit: boredomUncertainLimit,
-                peakUnsureMargin: peakUnsureMargin,
-                peakConfirmTicks: peakConfirmTicks,
-                stuckSameDirectionLimit: stuckSameDirectionLimit,
-                uncertainAlternateSteps: uncertainAlternateSteps);
+            var controller = new TripletSeekController(new TripletSeekOptions
+            {
+                WheelBasePower = wheelBasePower, WheelMaxPower = wheelMaxPower,
+                WheelTurnGain = wheelTurnGain, WheelTurnFloor = wheelTurnFloor, DecisionDeadband = decisionDeadband,
+                BoredomDeltaThreshold = boredomDeltaThreshold, BoredomFlatLimit = boredomFlatLimit,
+                BoredomUncertainLimit = boredomUncertainLimit, PeakUnsureMargin = peakUnsureMargin,
+                PeakConfirmTicks = peakConfirmTicks, StuckSameDirectionLimit = stuckSameDirectionLimit,
+                UncertainAlternateSteps = uncertainAlternateSteps, SmoothWindow = smoothWindow,
+                PeakTolerance = peakTolerance, ProbePower = scanProbePower, ProbeDegrees = scanProbeDegrees,
+                ProbePowerMax = scanProbePowerMax, ProbeDegreesMax = scanProbeDegreesMax,
+                ProbePowerStep = scanProbePowerStep, ProbeDegreesStep = scanProbeDegreesStep,
+                ProbeFlatLimit = scanProbeFlatLimit, MinConfidencePercent = minDecisionConfidencePercent,
+                ExplorationWheelPower = explorationWheelPower, ExplorationTurnMagnitude = explorationTurnMagnitude,
+                SteerInvert = steerInvert
+            });
 
             Console.WriteLine(
                 "Seek setup: lightSensor=" + lightSensorPort +
@@ -298,25 +297,7 @@ namespace Haden.HardwareSmoke
                 (int)bumpSensorPort + 1,
                 maxIterations);
             double totalReward = 0.0;
-            bool hasPreviousCenter = false;
-            int previousCenterSmooth = 0;
-            int peakLightValue = int.MinValue;
-            int peakStableTicks = 0;
-            int recoveryEvents = 0;
-            bool recoveryPending = false;
-            int adaptiveProbePower = Math.Clamp(scanProbePower, 1, 100);
-            int adaptiveProbeDegrees = Math.Clamp(scanProbeDegrees, 5, 90);
-            int flatProbeCount = 0;
             double minDecisionConfidence = Math.Clamp(minDecisionConfidencePercent / 100.0, 0.0, 1.0);
-            var boredomState = new BoredomDirectionState(
-                biasDirection: 1,
-                flatCount: 0,
-                uncertainCount: 0,
-                lastActionDirection: 0,
-                sameDirectionStuckCount: 0,
-                uncertainExploreCount: 0);
-            int safeExplorePower = Math.Clamp(explorationWheelPower, 0, 100);
-            int safeExploreTurn = Math.Clamp(explorationTurnMagnitude, 0, 100);
 
             while (true)
             {
@@ -332,108 +313,30 @@ namespace Haden.HardwareSmoke
                     scanMotorPort,
                     activeLight,
                     scanInvert,
-                    adaptiveProbePower,
-                    adaptiveProbeDegrees,
+                    controller.AdaptiveProbePower,
+                    controller.AdaptiveProbeDegrees,
                     scanProbeSettleMs);
                 int rawSensor = triplet.Center;
-                int smoothedSensor = smoother.AddSample(rawSensor);
-                int delta = hasPreviousCenter ? (smoothedSensor - previousCenterSmooth) : 0;
-                previousCenterSmooth = smoothedSensor;
-                hasPreviousCenter = true;
-
-                if (smoothedSensor > peakLightValue)
-                {
-                    peakLightValue = smoothedSensor;
-                    peakStableTicks = 1;
-                    if (recoveryPending)
-                    {
-                        recoveryEvents++;
-                        recoveryPending = false;
-                    }
-                }
-                else if (Math.Abs(peakLightValue - smoothedSensor) <= peakTolerance)
-                {
-                    peakStableTicks++;
-                    if (recoveryPending)
-                    {
-                        recoveryEvents++;
-                        recoveryPending = false;
-                    }
-                }
-                else
-                {
-                    peakStableTicks = 0;
-                    recoveryPending = true;
-                }
-
-                LightTripletDecision decision = decisionPolicy.Decide(triplet.Left, triplet.Center, triplet.Right);
+                TripletSeekStep step = controller.Advance(triplet.Left, triplet.Center, triplet.Right);
+                int smoothedSensor = step.Smooth;
+                int delta = step.Delta;
+                LightTripletDecision decision = step.Decision;
+                bool hasDirectionalEvidence = step.HasEvidence;
+                BoredomDirectionStep boredomStep = step.Boredom;
+                BoredomDirectionState boredomState = boredomStep.State;
+                int scanDirection = step.ScanDirection;
+                int scanMotorPower = step.ScanPower;
+                int leftWheelPower = step.LeftPower;
+                int rightWheelPower = step.RightPower;
                 bool bumpPressed = ReadBumpPressed(client, bumpSensorPort, bumpActiveLow);
                 double reward = LightSeekRewardSignal.Compute(delta, bumpPressed);
                 totalReward += reward;
-
-                bool hasDirectionalEvidence =
-                    decision.Direction != TurnDirection.None &&
-                    decision.Confidence >= minDecisionConfidence;
-                if (hasDirectionalEvidence)
-                {
-                    flatProbeCount = 0;
-                    adaptiveProbePower = Math.Clamp(scanProbePower, 1, 100);
-                    adaptiveProbeDegrees = Math.Clamp(scanProbeDegrees, 5, 90);
-                }
-                else
-                {
-                    flatProbeCount++;
-                    if (flatProbeCount >= Math.Max(1, scanProbeFlatLimit))
-                    {
-                        adaptiveProbePower = Math.Min(Math.Clamp(scanProbePowerMax, 1, 100), adaptiveProbePower + Math.Max(1, scanProbePowerStep));
-                        adaptiveProbeDegrees = Math.Min(Math.Clamp(scanProbeDegreesMax, 5, 90), adaptiveProbeDegrees + Math.Max(1, scanProbeDegreesStep));
-                        flatProbeCount = 0;
-                    }
-                }
-
-                int evidenceDirection = hasDirectionalEvidence
-                    ? (decision.Direction == TurnDirection.Left ? -1 : 1)
-                    : 0;
-                BoredomDirectionStep boredomStep = boredomPolicy.Next(
-                    boredomState,
-                    hasDirectionalEvidence,
-                    evidenceDirection,
-                    delta,
-                    smoothedSensor,
-                    peakLightValue,
-                    peakStableTicks);
-                boredomState = boredomStep.State;
-
-                int scanDirection = boredomStep.ActionDirection;
-                int scanMotorPower = scanDirection == 0 ? 0 : (scanDirection * Math.Clamp(adaptiveProbePower, 1, 100));
-                int leftWheelPower = 0;
-                int rightWheelPower = 0;
-
-                if (hasDirectionalEvidence)
-                {
-                    leftWheelPower = decision.LeftWheelPower;
-                    rightWheelPower = decision.RightWheelPower;
-                }
-                else if (boredomStep.Exploring && scanDirection != 0)
-                {
-                    if (scanDirection < 0)
-                    {
-                        leftWheelPower = Math.Clamp(safeExplorePower - safeExploreTurn, 0, 100);
-                        rightWheelPower = Math.Clamp(safeExplorePower + safeExploreTurn, 0, 100);
-                    }
-                    else
-                    {
-                        leftWheelPower = Math.Clamp(safeExplorePower + safeExploreTurn, 0, 100);
-                        rightWheelPower = Math.Clamp(safeExplorePower - safeExploreTurn, 0, 100);
-                    }
-                }
-
-                if (steerInvert)
-                {
-                    int swap = leftWheelPower;
-                    leftWheelPower = rightWheelPower;
-                    rightWheelPower = swap;
-                }
+                int adaptiveProbePower = controller.AdaptiveProbePower;
+                int adaptiveProbeDegrees = controller.AdaptiveProbeDegrees;
+                int flatProbeCount = controller.FlatProbeCount;
+                int peakLightValue = controller.PeakLightValue;
+                int peakStableTicks = controller.PeakStableTicks;
+                int recoveryEvents = controller.RecoveryEvents;
 
                 if (!bumpPressed)
                 {
@@ -538,7 +441,7 @@ namespace Haden.HardwareSmoke
                 endedAt,
                 stopReason,
                 completedIterations,
-                peakLightValue == int.MinValue ? 0 : peakLightValue,
+                controller.PeakLightValue == int.MinValue ? 0 : controller.PeakLightValue,
                 totalReward,
                 success);
             Console.WriteLine(

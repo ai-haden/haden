@@ -8,6 +8,9 @@ All notable fixes in this repository should be documented here.
 - Established changelog workflow for tracking code fixes over time.
 
 ### Changed
+- `Haden.RobotBehavior/TripletSeekController.cs`, `Haden.HardwareSmoke/Program.cs`, `Haden.Simulation/TripletSeekSimulation.cs`, `Haden.ConsoleTests/TripletSeekSimulationTests.cs`, `README.md`
+  - Bug: the existing peak-light simulator exercised a different policy from the live triplet seek loop, preventing simulated scenarios from evaluating live decisions.
+  - Behavior change: shared triplet decision state now drives both hardware and a deterministic angular simulation, with initial directional, flat-field, and seeded-noise tests.
 - `global.json` (removed), `.github/workflows/ci.yml`, `README.md`
   - Bug: an exact SDK pin prevented normal builds when that patch was absent, and the documented quality gate had no automated CI enforcement.
   - Behavior change: SDK selection now follows the installed .NET tooling; Linux CI restores, builds with warnings as errors, and runs the automated tests, with prerequisites documented.

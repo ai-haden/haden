@@ -116,6 +116,7 @@ string html = tree.ToHtmlTree();
 
 - Project: `Haden.Simulation/Haden.Simulation.csproj`
 - Scope: headless simulation whirl engine for light-seeking state updates using `Haden.Library.WhirlEngine`.
+- `TripletSeekSimulation` exercises the same `TripletSeekController` as the live seek loop. It models angular light readings and wheel-induced heading only; it does not model position, collisions, motor timing, or scan-head mechanics. Each run starts a fresh controller and can use seeded sensor noise and a light-heading perturbation.
 
 ## Errata
 

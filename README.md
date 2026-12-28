@@ -10,6 +10,11 @@ The Framework mobile AI.
 
 ## Working here
 
+Install the .NET 10 SDK and runtime (or a newer SDK capable of building .NET 10
+projects, together with the .NET 10 runtime). The repository does not pin an SDK;
+`dotnet` normally selects the newest installed SDK. Check your selection with
+`dotnet --version`.
+
 * `dotnet test Haden.ConsoleTests/Haden.ConsoleTests.csproj --logger "console;verbosity=detailed"`
 * `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- /dev/rfcomm0`
 * `sudo rfcomm connect /dev/rfcomm0 00:16:53:17:9B:47 1`
@@ -22,6 +27,10 @@ The Framework mobile AI.
 
 - `dotnet build Haden.Autonomy.sln -warnaserror -v minimal`
 - `dotnet test Haden.Autonomy.sln --logger "console;verbosity=detailed"`
+
+The GitHub Actions CI workflow runs the build and automated tests on Linux with
+the .NET 10 SDK on pushes and pull requests. Hardware runs remain a separate,
+manual check.
 
 ## Embodied Light-Seeker Decision Tree Export
 

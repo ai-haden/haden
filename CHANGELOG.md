@@ -8,6 +8,9 @@ All notable fixes in this repository should be documented here.
 - Established changelog workflow for tracking code fixes over time.
 
 ### Changed
+- `global.json` (removed), `.github/workflows/ci.yml`, `README.md`
+  - Bug: an exact SDK pin prevented normal builds when that patch was absent, and the documented quality gate had no automated CI enforcement.
+  - Behavior change: SDK selection now follows the installed .NET tooling; Linux CI restores, builds with warnings as errors, and runs the automated tests, with prerequisites documented.
 - `Haden.ConsoleTests/Haden.ConsoleTests.csproj`
 - `Haden.NxtSDK/Haden.NxtSDK.csproj`
 - `Haden.HardwareSmoke/Haden.HardwareSmoke.csproj`

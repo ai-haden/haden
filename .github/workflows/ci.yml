@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore Haden.Autonomy.sln
+      - name: Build
+        run: dotnet build Haden.Autonomy.sln --no-restore -warnaserror -v minimal
+      - name: Test
+        run: dotnet test Haden.Autonomy.sln --no-build --no-restore --logger "console;verbosity=detailed"

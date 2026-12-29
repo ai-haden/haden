@@ -510,4 +510,7 @@ Project notes and thoughts for Haden controller, an autonomous search program ex
 28.12.2026
 	1506: In closing-out the year, how ready are we?
 	1518: The live triplet seek decision loop now shares its controller with a deterministic angular simulation. The simulation covers directional and flat light, seeded noise, and light-heading perturbations; it does not model position, collisions, motor timing, or scan-head mechanics. The warnings-as-errors build and all 56 automated tests passed; the updated controller still needs validation on the robot.
-
+29.12.2026
+	1624: Running some of the first real experiments.
+	1754: Got to the point of stopping.
+	

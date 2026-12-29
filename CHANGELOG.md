@@ -8,6 +8,12 @@ All notable fixes in this repository should be documented here.
 - Established changelog workflow for tracking code fixes over time.
 
 ### Changed
+- `Haden.NxtSDK/NxtBrickClient.cs`, `Haden.HardwareSmoke/Program.cs`, `Haden.HardwareSmoke/ScanRangeCalibration.cs`, `Haden.ConsoleTests/NxtSdkProtocolTests.cs`, `Haden.ConsoleTests/ScanRangeCalibrationTests.cs`, `README.md`
+  - Bug: scan calibration sent unacknowledged motor commands and continued after stalled, reversed, or excessive movement.
+  - Behavior change: calibration requests motor and stop acknowledgements, checks the stopped state and observed movement, and aborts without saving on inconsistent results; existing SDK calls remain unacknowledged by default.
+- `Haden.HardwareSmoke/Program.cs`, `Haden.HardwareSmoke/ScanRangeCalibration.cs`, `Haden.ConsoleTests/ScanRangeCalibrationTests.cs`, `README.md`
+  - Bug: scan homing assumed stalled motor commands marked mechanical stops, even though hardware tests showed missed commands and inconsistent rotation limits.
+  - Behavior change: supervised calibration records operator-confirmed, stable endpoint counts and saves their travel and midpoint; automatic light seeking is paused until scan movement can be bounded reliably.
 - `Haden.RobotBehavior/TripletSeekController.cs`, `Haden.HardwareSmoke/Program.cs`, `Haden.Simulation/TripletSeekSimulation.cs`, `Haden.ConsoleTests/TripletSeekSimulationTests.cs`, `README.md`
   - Bug: the existing peak-light simulator exercised a different policy from the live triplet seek loop, preventing simulated scenarios from evaluating live decisions.
   - Behavior change: shared triplet decision state now drives both hardware and a deterministic angular simulation, with initial directional, flat-field, and seeded-noise tests.

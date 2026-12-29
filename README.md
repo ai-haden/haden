@@ -86,8 +86,11 @@ string html = tree.ToHtmlTree();
 - Auto-connect source order: command arg path -> `HADEN_NXT_PORT` -> `/dev/rfcomm0`
 - Detailed pairing/connectivity guide: `NXTRobot Setup.md`
 - Peak-light steering mode (sensor motor A + wheel motors B/C):
-  - `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- --seek-max-light`
-  - Scan-head homing mode: `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- --home-scan-head`
+  - `--seek-max-light` is temporarily disabled because scan movement limits have not been verified on the robot.
+  - Supervised scan-head calibration: `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- --home-scan-head`
+    In an interactive terminal, use `l` and `r` for short pulses and confirm the physical stops with `L` and `R`. Never command farther into a stop. `q` cancels without saving.
+    Pulses request acknowledgements and send an acknowledged stop immediately afterward; the program aborts on a rejected command, a non-idle motor, a stalled pulse, wrong-direction movement, or rotation exceeding the requested 20 degrees by more than 10 degrees. Bluetooth latency means this is not a guaranteed time or travel limit; supervise the head and keep a way to disconnect power.
+    Confirm each end only after the head stops moving. The recorded values are motor counts, not sensor viewing angles. Results are saved to `output/scan-range.json` (override with `HADEN_SCAN_CALIBRATION_PATH`). Encoder counts may lose their reference after a restart; re-establish the reference before using the data. Saved calibration does not yet constrain movement.
   - Scorecard report mode: `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- --scorecard`
   - Immediate motor de-power mode: `dotnet run --project Haden.HardwareSmoke/Haden.HardwareSmoke.csproj -- --all-stop`
   - Episode termination: front bump sensor trigger (primary), with `HADEN_SEEK_MAX_ITERATIONS` safety cutoff.
@@ -102,7 +105,7 @@ string html = tree.ToHtmlTree();
   - Steering polarity and signal conditioning: `HADEN_STEER_INVERT` (`0`/`1`), `HADEN_SCAN_INVERT` (`0`/`1`), `HADEN_LIGHT_SMOOTH_WINDOW` (`1-10`, default `3`)
   - Bump-sensor control: `HADEN_BUMP_SENSOR_PORT` (default `1`), `HADEN_BUMP_ACTIVE_LOW` (`0`/`1`)
   - Start-of-run scan-head homing: `HADEN_SCAN_HOME_ENABLE` (`0`/`1`, default `1`), `HADEN_SCAN_HOME_DISABLE` (`0`/`1`, default `0`), `HADEN_SCAN_HOME_INVERT` (`0`/`1`, default `0`), `HADEN_SCAN_HOME_POWER` (default `22`), `HADEN_SCAN_HOME_SETTLE_MS` (default `250`), `HADEN_SCAN_HOME_MAX_SWEEP_DEGREES` (default `1080`), `HADEN_SCAN_HOME_SWEEP_STEP_DEGREES` (default `40`), `HADEN_SCAN_HOME_STAGNANT_STEPS` (default `3`)
-  - Homing method: full-range sweep calibration: home CW -> reset tacho -> stepwise sweep CCW until travel stagnates -> derive midpoint from measured full travel (`rotBefore/rotAfterReset/rotAfterOpposite/fullTravel/rotAfterCenter` logs)
+  - The supervised calibration does not infer a stop from lack of movement or automatically center the head.
   - Backward compatibility: legacy centering env names (`HADEN_CENTER_*`) and `--center-only` are still accepted as aliases.
   - SQLite persistence: `HADEN_RL_DB_PATH` (default `output/haden-rl.db`)
   - Stored tables: `experiment_session`, `experiment_step`, `rl_point`, `rl_scorecard`

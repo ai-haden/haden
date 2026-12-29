@@ -109,6 +109,27 @@ namespace Haden.ConsoleTests
         }
 
         [Test]
+        public void TurnMotor_WithReplyRequestsAndChecksAcknowledgement()
+        {
+            var transport = new FakeTransport();
+            transport.EnqueueReply(Packet(0x02, (byte)NxtCommand.SetOutputState, 0x00));
+            var client = new NxtBrickClient(transport);
+            client.Connect();
+            client.TurnMotor(NxtMotorPort.PortA, 22, 20, requireReply: true);
+            Assert.That(transport.Writes[0][2], Is.EqualTo(0x00));
+        }
+
+        [Test]
+        public void TurnMotor_WithReplyRejectsFailureStatus()
+        {
+            var transport = new FakeTransport();
+            transport.EnqueueReply(Packet(0x02, (byte)NxtCommand.SetOutputState, 0xFF));
+            var client = new NxtBrickClient(transport);
+            client.Connect();
+            Assert.Throws<NxtProtocolException>(() => client.TurnMotor(NxtMotorPort.PortA, 22, 20, requireReply: true));
+        }
+
+        [Test]
         public void SetBrickName_TruncatesTo14BytesAndSendsNoResponseCommand()
         {
             var transport = new FakeTransport();

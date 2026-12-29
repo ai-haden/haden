@@ -175,10 +175,11 @@ namespace Haden.NxtSDK
             NxtMotorRegulationMode regulationMode,
             sbyte turnRatio,
             NxtMotorRunState runState,
-            uint tachoLimit)
+            uint tachoLimit,
+            bool requireReply = false)
         {
             byte[] message = new byte[12];
-            message[0] = 0x80;
+            message[0] = requireReply ? (byte)0x00 : (byte)0x80;
             message[1] = (byte)NxtCommand.SetOutputState;
             message[2] = (byte)port;
             message[3] = (byte)power;
@@ -213,7 +214,7 @@ namespace Haden.NxtSDK
             return result;
         }
 
-        public void TurnMotor(NxtMotorPort port, int speed, int degrees)
+        public void TurnMotor(NxtMotorPort port, int speed, int degrees, bool requireReply = false)
         {
             if (speed < -100 || speed > 100)
             {
@@ -232,7 +233,8 @@ namespace Haden.NxtSDK
                 NxtMotorRegulationMode.MotorSpeed,
                 0,
                 NxtMotorRunState.Running,
-                (uint)degrees);
+                (uint)degrees,
+                requireReply);
         }
 
         public void BrakeMotor(NxtMotorPort port)

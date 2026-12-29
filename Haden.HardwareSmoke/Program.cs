@@ -37,6 +37,9 @@ namespace Haden.HardwareSmoke
                     return 0;
                 }
 
+                if (seekMaxLightMode)
+                    throw new InvalidOperationException("Light seeking is paused: scan movement limits are not reliable. Use --home-scan-head for supervised calibration.");
+
                 using var client = new NxtBrickClient(port);
                 client.ConnectWithRetry(retries, delayMs);
                 client.KeepAlive();
@@ -452,6 +455,77 @@ namespace Haden.HardwareSmoke
         }
 
         private static void RunHomeScanHead(NxtBrickClient client)
+        {
+            RunSupervisedScanCalibration(client);
+        }
+
+        private static void RunSupervisedScanCalibration(NxtBrickClient client)
+        {
+            if (Console.IsInputRedirected)
+                throw new InvalidOperationException("Supervised calibration requires an interactive terminal.");
+            NxtMotorPort port = ReadMotorPortEnv("HADEN_LIGHT_SCAN_MOTOR_PORT", NxtMotorPort.PortA);
+            string path = ReadStringEnv("HADEN_SCAN_CALIBRATION_PATH", "output/scan-range.json");
+            Console.WriteLine("Supervised scan calibration: l/r = short pulse, L/R = confirm left/right stop, q = cancel.");
+            Console.WriteLine("Stop immediately if the head contacts a stop. Never pulse farther into a stop.");
+            int? left = null, right = null;
+            while (!left.HasValue || !right.HasValue)
+            {
+                Console.Write("Calibration command: ");
+                string command = Console.ReadLine();
+                if (command == null || command == "q") throw new OperationCanceledException("Calibration cancelled; no calibration saved.");
+                if (command == "l" || command == "r")
+                {
+                    int before = client.GetOutputState(port).RotationCount;
+                    int direction = command == "l" ? -1 : 1;
+                    try
+                    {
+                        client.TurnMotor(port, direction * 22, 20, requireReply: true);
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            client.SetOutputState(port, 0, NxtMotorMode.MotorOn | NxtMotorMode.Brake,
+                                NxtMotorRegulationMode.Idle, 0, NxtMotorRunState.Idle, 0, requireReply: true);
+                        }
+                        catch
+                        {
+                            SafeMotorOff(client, port);
+                            throw;
+                        }
+                    }
+                    System.Threading.Thread.Sleep(500);
+                    NxtGetOutputState state = client.GetOutputState(port);
+                    int after = state.RotationCount;
+                    Console.WriteLine("Rotation count: " + before + " -> " + after + "; power=" + state.Power + ", state=" + state.RunState + ".");
+                    if (state.Power != 0 || state.RunState != NxtMotorRunState.Idle)
+                        throw new InvalidOperationException("Motor did not report idle after stopping; calibration aborted.");
+                    string problem = ScanPulseAssessment.Problem(before, after, direction, 20);
+                    if (problem != null)
+                        throw new InvalidOperationException(problem + " Calibration aborted without saving.");
+                    Console.WriteLine("Confirm movement and stop position visually; no movement does not prove a stop.");
+                }
+                else if (command == "L" || command == "R")
+                {
+                    int first = client.GetOutputState(port).RotationCount;
+                    System.Threading.Thread.Sleep(500);
+                    int second = client.GetOutputState(port).RotationCount;
+                    if (Math.Abs((long)second - first) > 2)
+                    {
+                        Console.WriteLine("Position is still changing; wait and confirm again.");
+                        continue;
+                    }
+                    if (command == "L") left = second; else right = second;
+                    Console.WriteLine("Confirmed " + (command == "L" ? "left" : "right") + " endpoint at " + second + ".");
+                }
+                else Console.WriteLine("Use l, r, L, R, or q.");
+            }
+            var calibration = new ScanRangeCalibration { LeftMotorCount = left.Value, RightMotorCount = right.Value, MotorPort = (int)port, RecordedUtc = DateTime.UtcNow };
+            calibration.Save(path);
+            Console.WriteLine("Saved " + path + ": travel=" + calibration.Travel + " motor degrees, midpoint=" + calibration.Midpoint + ". Counts require a fresh reference after restart; they are not viewing angles.");
+        }
+
+        private static void RunLegacyHomeScanHead(NxtBrickClient client)
         {
             int battery = client.GetBatteryLevel();
             Console.WriteLine("Connected to NXT. Battery mV: " + battery);
